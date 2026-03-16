@@ -41,26 +41,34 @@ var searchTermsToIgnore = {
   "ev charging stations": true,
 };
 
-navigateNearestBtn.addEventListener("click", function () {
-  if (!nearestStation) {
-    alert("Nearest station is not available right now. Clear the search box or wait for nearby stations to load.");
-    return;
-  }
+if (navigateNearestBtn) {
+  navigateNearestBtn.addEventListener("click", function () {
+    if (!nearestStation) {
+      alert("Nearest station is not available right now. Clear the search box or wait for nearby stations to load.");
+      return;
+    }
 
-  navigateToStation(nearestStation.lat, nearestStation.lng);
-});
+    navigateToStation(nearestStation.lat, nearestStation.lng);
+  });
+}
 
-backHomeBtn.addEventListener("click", function () {
-  window.location.href = "/index.html";
-});
+if (backHomeBtn) {
+  backHomeBtn.addEventListener("click", function () {
+    window.location.href = "/index.html";
+  });
+}
 
-openLiveMapBtn.addEventListener("click", function () {
-  openExternalLiveChargers();
-});
+if (openLiveMapBtn) {
+  openLiveMapBtn.addEventListener("click", function () {
+    openExternalLiveChargers();
+  });
+}
 
-stationSearch.addEventListener("input", function () {
-  renderStations(allStations, userLat, userLng);
-});
+if (stationSearch) {
+  stationSearch.addEventListener("input", function () {
+    renderStations(allStations, userLat, userLng);
+  });
+}
 
 if (navigator.geolocation) {
   navigator.geolocation.getCurrentPosition(
@@ -285,7 +293,7 @@ function renderStations(stations, currentLat, currentLng) {
     });
   }
 
-  var searchValue = normalizeSearchValue(stationSearch.value);
+  var searchValue = normalizeSearchValue(stationSearch ? stationSearch.value : "");
 
   var visibleStations = rankedStations.filter(function (station) {
     var matchesSearch = true;
