@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Charging Session</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #edf2f7;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 24px 16px;
+    }
+
+    .session-card {
+      width: min(900px, 100%);
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #d7e0ea;
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 16px 36px rgba(34, 50, 74, 0.12);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin: 24px 0;
+    }
+
+    .metric {
+      background: #f7fafc;
+      border: 1px solid #dce6ee;
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .metric-label {
+      color: #65788b;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    .metric-value {
+      color: #21374a;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .complete-btn {
+      background: #0d68c4;
+      color: #fff;
+    }
+
+    .back-btn {
+      background: #dfe7ef;
+      color: #29435c;
+    }
+
+    @media (max-width: 760px) {
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 480px) {
+      .metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="session-card">
+    <h1>Charging Session</h1>
+    <p id="stationInfo">Preparing IoT charging session...</p>
+
+    <section class="metrics">
+      <div class="metric">
+        <div class="metric-label">Voltage</div>
+        <div class="metric-value" id="voltageValue">0 V</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Current</div>
+        <div class="metric-value" id="currentValue">0 A</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Power</div>
+        <div class="metric-value" id="powerValue">0 kW</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Charging Time</div>
+        <div class="metric-value" id="timeValue">0 min</div>
+      </div>
+    </section>
+
+    <p><strong>Energy Used:</strong> <span id="energyValue">0.00 kWh</span></p>
+
+    <div class="actions">
+      <button class="back-btn" onclick="window.location.href='/station-details.html?id=' + currentStation.id;">Back</button>
+      <button class="complete-btn" id="completeChargingBtn">Complete Charging</button>
+    </div>
+  </main>
+
+  <script>
+    var currentStation = JSON.parse(sessionStorage.getItem("selectedStation") || "null");
+    var completeChargingBtn = document.getElementById("completeChargingBtn");
+    var voltageEl = document.getElementById("voltageValue");
+    var currentEl = document.getElementById("currentValue");
+    var powerEl = document.getElementById("powerValue");
+    var timeEl = document.getElementById("timeValue");
+    var energyEl = document.getElementById("energyValue");
+
+    if (!currentStation) {
+      alert("Station details missing");
+      window.location.href = "/map.html";
+    }
+
+    document.getElementById("stationInfo").innerText =
+      currentStation.name + " | " +
+      currentStation.charging_power + " kW charger | Rs. " +
+      currentStation.price_per_unit + " per unit";
+
+    var voltage = 220;
+    var current = 16;
+    var timeMinutes = 0;
+    var energyUsed = 0;
+
+    var intervalId = setInterval(function () {
+      timeMinutes += 1;
+      voltage = 220 + Math.round(Math.random() * 10);
+      current = 15 + Math.round(Math.random() * 5);
+
+      var power = (voltage * current) / 1000;
+      energyUsed += power / 60;
+
+      voltageEl.innerText = voltage + " V";
+      currentEl.innerText = current + " A";
+      powerEl.innerText = power.toFixed(2) + " kW";
+      timeEl.innerText = timeMinutes + " min";
+      energyEl.innerText = energyUsed.toFixed(2) + " kWh";
+    }, 1000);
+
+    completeChargingBtn.addEventListener("click", function () {
+      clearInterval(intervalId);
+
+      fetch("/calculate_bill", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          units: Number(energyUsed.toFixed(2)),
+          price: currentStation.price_per_unit,
+        }),
+      })
+        .then(function (res) {
+          return res.json();
+        })
+        .then(function (bill) {
+          sessionStorage.setItem(
+            "chargingSummary",
+            JSON.stringify({
+              stationName: currentStation.name,
+              chargingTime: timeMinutes,
+              energyUsed: Number(energyUsed.toFixed(2)),
+              costPerUnit: currentStation.price_per_unit,
+              totalBill: Number(bill.total_bill),
+            })
+          );
+
+          window.location.href = "/billing-summary.html";
+        });
+    });
+  </script>
+</body>
+</html>

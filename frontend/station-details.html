@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Station Details</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #edf3f8;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 24px 16px;
+    }
+
+    .card {
+      width: min(760px, 100%);
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 18px;
+      border: 1px solid #d3dde6;
+      padding: 28px;
+      box-shadow: 0 18px 35px rgba(36, 52, 74, 0.12);
+    }
+
+    h1 {
+      margin-top: 0;
+      color: #1f3447;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 20px 0 24px;
+    }
+
+    .detail-item {
+      background: #f6f9fc;
+      border: 1px solid #dbe4ec;
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .label {
+      font-size: 13px;
+      color: #617588;
+      margin-bottom: 6px;
+    }
+
+    .value {
+      font-size: 22px;
+      font-weight: 700;
+      color: #203547;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .primary {
+      background: #0b67c3;
+      color: #fff;
+    }
+
+    .secondary {
+      background: #dfe8f0;
+      color: #244058;
+    }
+
+    @media (max-width: 640px) {
+      .detail-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1 id="stationName">Loading station...</h1>
+    <p id="stationMeta">Fetching station details</p>
+    <p id="stationAddress" style="color:#617588; margin-top:-8px;">Loading address...</p>
+
+    <section class="detail-grid">
+      <div class="detail-item">
+        <div class="label">Available Slots</div>
+        <div class="value" id="availableSlots">-</div>
+      </div>
+      <div class="detail-item">
+        <div class="label">Charging Power</div>
+        <div class="value" id="chargingPower">-</div>
+      </div>
+      <div class="detail-item">
+        <div class="label">Waiting Time</div>
+        <div class="value" id="waitingTime">-</div>
+      </div>
+      <div class="detail-item">
+        <div class="label">Price per Unit</div>
+        <div class="value" id="pricePerUnit">-</div>
+      </div>
+      <div class="detail-item">
+        <div class="label">Charging Type</div>
+        <div class="value" id="chargingType">-</div>
+      </div>
+      <div class="detail-item">
+        <div class="label">Connector Details</div>
+        <div class="value" id="connectorSummary">-</div>
+      </div>
+    </section>
+
+    <div class="actions">
+      <a class="btn secondary" href="/map.html">Back to Map</a>
+      <button class="btn primary" id="startChargingBtn">Start Charging</button>
+    </div>
+  </main>
+
+  <script>
+    var params = new URLSearchParams(window.location.search);
+    var stationId = params.get("id");
+    var startChargingBtn = document.getElementById("startChargingBtn");
+    var selectedStation = JSON.parse(sessionStorage.getItem("selectedStation") || "null");
+
+    if (!stationId) {
+      alert("Station not selected");
+      window.location.href = "/map.html";
+    }
+
+    if (selectedStation && String(selectedStation.id) === stationId) {
+      renderStation(selectedStation);
+    } else {
+      fetch("/stations/" + stationId)
+        .then(function (res) {
+          if (!res.ok) {
+            throw new Error("Station not found");
+          }
+          return res.json();
+        })
+        .then(function (station) {
+          sessionStorage.setItem("selectedStation", JSON.stringify(station));
+          renderStation(station);
+        })
+        .catch(function (error) {
+          alert(error.message);
+          window.location.href = "/map.html";
+        });
+    }
+
+    function renderStation(station) {
+      document.getElementById("stationName").innerText = station.name;
+      document.getElementById("stationMeta").innerText = "Status: " + station.status;
+      document.getElementById("stationAddress").innerText = station.address || "Address not available";
+      document.getElementById("availableSlots").innerText = station.available_slots;
+      document.getElementById("chargingPower").innerText = station.charging_power + " kW";
+      document.getElementById("waitingTime").innerText = station.waiting_time + " min";
+      document.getElementById("pricePerUnit").innerText = "Rs. " + station.price_per_unit;
+      document.getElementById("chargingType").innerText = station.charging_type || "EV Charging";
+      document.getElementById("connectorSummary").innerText = station.connector_summary || "Not available";
+    }
+
+    startChargingBtn.addEventListener("click", function () {
+      window.location.href = "/charging.html";
+    });
+  </script>
+</body>
+</html>

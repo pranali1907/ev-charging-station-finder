@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Charging Summary / Billing</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #eef3f8;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+    }
+
+    .summary-card {
+      width: min(700px, 100%);
+      background: #fff;
+      border: 1px solid #d7e1ea;
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 18px 36px rgba(35, 48, 68, 0.12);
+    }
+
+    h1 {
+      margin-top: 0;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+      border-bottom: 1px solid #edf2f7;
+    }
+
+    .row:last-of-type {
+      border-bottom: 0;
+    }
+
+    .label {
+      color: #607488;
+    }
+
+    .value {
+      color: #203548;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .pay-btn {
+      width: 100%;
+      margin-top: 24px;
+      border: 0;
+      border-radius: 10px;
+      padding: 14px 18px;
+      background: #39a935;
+      color: #fff;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="summary-card">
+    <h1>Charging Summary / Billing</h1>
+
+    <div class="row">
+      <div class="label">Station Name</div>
+      <div class="value" id="stationName">-</div>
+    </div>
+    <div class="row">
+      <div class="label">Charging Time</div>
+      <div class="value" id="chargingTime">-</div>
+    </div>
+    <div class="row">
+      <div class="label">Energy Used (kWh)</div>
+      <div class="value" id="energyUsed">-</div>
+    </div>
+    <div class="row">
+      <div class="label">Cost per Unit</div>
+      <div class="value" id="costPerUnit">-</div>
+    </div>
+    <div class="row">
+      <div class="label">Total Bill</div>
+      <div class="value" id="totalBill">-</div>
+    </div>
+
+    <button class="pay-btn" id="paymentBtn">Payment Successful</button>
+  </main>
+
+  <script>
+    var summary = JSON.parse(sessionStorage.getItem("chargingSummary") || "null");
+
+    if (!summary) {
+      alert("Charging summary not found");
+      window.location.href = "/map.html";
+    }
+
+    document.getElementById("stationName").innerText = summary.stationName;
+    document.getElementById("chargingTime").innerText = summary.chargingTime + " min";
+    document.getElementById("energyUsed").innerText = summary.energyUsed.toFixed(2) + " kWh";
+    document.getElementById("costPerUnit").innerText = "Rs. " + summary.costPerUnit;
+    document.getElementById("totalBill").innerText = "Rs. " + summary.totalBill.toFixed(2);
+
+    document.getElementById("paymentBtn").addEventListener("click", function () {
+      alert("Payment Successful");
+      sessionStorage.removeItem("selectedStation");
+      sessionStorage.removeItem("chargingSummary");
+      window.location.href = "/index.html";
+    });
+  </script>
+</body>
+</html>

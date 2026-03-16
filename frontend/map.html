@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EV Charging Navigation</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.css">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: #dce6f0;
+      padding: 14px;
+    }
+
+    .map-shell {
+      position: relative;
+      width: min(1100px, 100%);
+      margin: 0 auto;
+      border: 8px solid #244f76;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: 0 16px 40px rgba(32, 47, 67, 0.2);
+    }
+
+    .map-title {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      margin: 0;
+      padding: 10px 18px;
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 4px;
+      color: #2d3c4d;
+      font-size: 20px;
+      font-weight: 700;
+      box-shadow: 0 8px 18px rgba(25, 39, 55, 0.15);
+    }
+
+    #map {
+      height: 78vh;
+      min-height: 520px;
+      width: 100%;
+    }
+
+    .external-map {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      z-index: 900;
+      background: #fff;
+    }
+
+    .external-map.visible {
+      display: block;
+    }
+
+    .nearby-panel {
+      position: absolute;
+      top: 70px;
+      left: 14px;
+      z-index: 1000;
+      width: min(320px, calc(100% - 28px));
+      background: rgba(255, 255, 255, 0.96);
+      border-radius: 4px;
+      padding: 14px;
+      box-shadow: 0 10px 24px rgba(32, 47, 67, 0.18);
+    }
+
+    .nearby-panel h2 {
+      margin: 0 0 12px;
+      text-align: center;
+      font-size: 20px;
+      color: #32485f;
+    }
+
+    .status-text {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: #607284;
+      line-height: 1.4;
+    }
+
+    .search-box {
+      width: 100%;
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border: 1px solid #d8e0e8;
+      border-radius: 4px;
+      font-size: 14px;
+      color: #29435c;
+      background: #fff;
+    }
+
+    .station-list {
+      display: grid;
+      gap: 10px;
+      max-height: 48vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid #dde4eb;
+      border-radius: 4px;
+      background: #fff;
+    }
+
+    .station-pin {
+      width: 20px;
+      height: 20px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: #67a840;
+      position: relative;
+      margin-left: 2px;
+    }
+
+    .station-pin::after {
+      content: "";
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fff;
+      top: 6px;
+      left: 6px;
+    }
+
+    .station-info {
+      min-width: 0;
+    }
+
+    .station-name {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: #2e3f51;
+    }
+
+    .station-meta {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: #5f7387;
+    }
+
+    .station-distance {
+      font-size: 13px;
+      font-weight: 700;
+      color: #4a5f74;
+      white-space: nowrap;
+    }
+
+    .station-actions {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      border: 0;
+      border-radius: 4px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mini-primary {
+      background: #2f7bd7;
+      color: #fff;
+    }
+
+    .mini-secondary {
+      background: #eef3f8;
+      color: #29435c;
+    }
+
+    .floating-actions {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      z-index: 1000;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .action-btn {
+      border: 0;
+      border-radius: 4px;
+      padding: 10px 18px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(32, 47, 67, 0.18);
+    }
+
+    .primary-btn {
+      background: #2f7bd7;
+      color: #fff;
+    }
+
+    .secondary-btn {
+      background: rgba(255, 255, 255, 0.96);
+      color: #29435c;
+    }
+
+    .tertiary-btn {
+      background: #58a83a;
+      color: #fff;
+    }
+
+    .popup-btn {
+      margin-top: 8px;
+      margin-right: 8px;
+      border: 0;
+      border-radius: 4px;
+      background: #2f7bd7;
+      color: #fff;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: 8px;
+      }
+
+      .map-title {
+        top: 8px;
+        width: calc(100% - 16px);
+        text-align: center;
+        font-size: 18px;
+      }
+
+      .nearby-panel {
+        position: static;
+        width: 100%;
+        border-radius: 0;
+      }
+
+      .map-shell {
+        border-width: 5px;
+      }
+
+      #map {
+        height: 62vh;
+        min-height: 420px;
+      }
+
+      .floating-actions {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        justify-content: stretch;
+      }
+
+      .action-btn {
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="map-shell">
+    <h1 class="map-title">Find Charging Stations Nearby</h1>
+
+    <section class="nearby-panel">
+      <h2>Nearby Stations</h2>
+      <p id="locationStatus" class="status-text">Detecting your live location and loading nearby stations.</p>
+      <input id="stationSearch" class="search-box" type="text" placeholder="Search station, address, charging type">
+      <div id="nearestStations" class="station-list"></div>
+    </section>
+
+    <div id="map"></div>
+    <iframe
+      id="openChargeMapFrame"
+      class="external-map"
+      title="Open Charge Map Live Stations"
+      allow="geolocation"
+      loading="lazy"></iframe>
+
+    <div class="floating-actions">
+      <button id="navigateNearestBtn" class="action-btn primary-btn" type="button">Navigate</button>
+      <button id="openLiveMapBtn" class="action-btn tertiary-btn" type="button">Live Chargers</button>
+      <button id="backHomeBtn" class="action-btn secondary-btn" type="button">Home</button>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+  <script src="js/map.js"></script>
+</body>
+</html>

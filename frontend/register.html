@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Registration</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #e8edf3;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+    }
+
+    .card {
+      width: min(360px, 100%);
+      background: #f7f9fc;
+      border: 1px solid #d8dee7;
+      box-shadow: 0 8px 20px rgba(32, 44, 60, 0.12);
+      padding: 24px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 20px;
+      color: #2a3642;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border: 1px solid #d2d8e1;
+      border-radius: 3px;
+      background: #fff;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 3px;
+      background: #53a53a;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .message {
+      min-height: 18px;
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #b42318;
+    }
+
+    .links {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #5b6672;
+    }
+
+    .links a {
+      color: #0d67c4;
+      text-decoration: none;
+    }
+
+    .extra-links {
+      margin-top: 10px;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>User Registration</h1>
+    <div id="formMessage" class="message"></div>
+    <form id="registerForm">
+      <input id="name" type="text" placeholder="Full Name" required>
+      <input id="email" type="email" placeholder="Email" required>
+      <input id="phone" type="tel" placeholder="Phone Number" required>
+      <input id="password" type="password" placeholder="Password" required>
+      <button type="submit">Register</button>
+    </form>
+    <div class="links">
+      Already have an account? <a href="/login.html">Login</a>
+    </div>
+    <div class="extra-links">
+      <a href="/index.html">Home</a>
+    </div>
+  </main>
+
+  <script src="/js/auth.js"></script>
+  <script>
+    document.getElementById("registerForm").addEventListener("submit", function (event) {
+      event.preventDefault();
+      registerUser();
+    });
+  </script>
+</body>
+</html>
