@@ -1,30 +1,33 @@
 var defaultCenter = [19.076, 72.8777];
 var stationRadiusKm = 20;
-var openChargeMapApiKey = "d6f69271-e787-4dbc-805e-333f8c2a88c6";
-
-var map = L.map("map").setView(defaultCenter, 12);
-
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: "&copy; OpenStreetMap contributors",
-}).addTo(map);
-
-var userLat = null;
-var userLng = null;
-var userMarker = null;
-var routingControl = null;
-var stationsLayer = L.layerGroup().addTo(map);
 var nearestStationsContainer = document.getElementById("nearestStations");
 var locationStatus = document.getElementById("locationStatus");
 var stationSearch = document.getElementById("stationSearch");
+var mapNotice = document.getElementById("mapNotice");
 var openChargeMapFrame = document.getElementById("openChargeMapFrame");
 var navigateNearestBtn = document.getElementById("navigateNearestBtn");
 var openLiveMapBtn = document.getElementById("openLiveMapBtn");
 var backHomeBtn = document.getElementById("backHomeBtn");
+var locationModeButtons = document.querySelectorAll("[data-location-mode]");
+var isLeafletAvailable = typeof window.L !== "undefined";
+var map = isLeafletAvailable ? L.map("map").setView(defaultCenter, 12) : null;
+var userLat = null;
+var userLng = null;
+var userMarker = null;
+var routingControl = null;
+var stationsLayer = map ? L.layerGroup().addTo(map) : null;
+var liveLocationWatchId = null;
 var nearestStation = null;
 var stationIndex = {};
 var allStations = [];
-var selectedSource = "openchargemap";
+var selectedSource = "auto";
+var maxNearestStations = 5;
+var selectedLocationMode = "live";
+var savedLocations = {
+  ichalkaranji: { lat: 16.6914, lng: 74.4605, label: "Ichalkaranji" },
+  hupari: { lat: 16.6177, lng: 74.4046, label: "Hupari" },
+  kolhapur: { lat: 16.705, lng: 74.2433, label: "Kolhapur" },
+};
 var searchTermsToIgnore = {
   "near me": true,
   "nearest": true,
@@ -40,6 +43,26 @@ var searchTermsToIgnore = {
   "ev charging station": true,
   "ev charging stations": true,
 };
+
+if (map) {
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors",
+  })
+    .on("tileerror", function () {
+      showMapNotice("Map tiles are not loading. Check your internet connection, then use Live Chargers for an external map view.");
+    })
+    .addTo(map);
+
+  window.addEventListener("load", function () {
+    map.invalidateSize();
+  });
+} else {
+  if (locationStatus) {
+    locationStatus.textContent = "Map library did not load. Check internet access, then use Live Chargers to open stations in Google Maps.";
+  }
+  showMapNotice("Leaflet map could not load from CDN. The station list and Live Chargers button will still work.");
+}
 
 if (navigateNearestBtn) {
   navigateNearestBtn.addEventListener("click", function () {
@@ -68,33 +91,25 @@ if (stationSearch) {
   stationSearch.addEventListener("input", function () {
     renderStations(allStations, userLat, userLng);
   });
+  stationSearch.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      handleUniversalSearch();
+    }
+  });
+}
+
+if (locationModeButtons.length) {
+  Array.prototype.forEach.call(locationModeButtons, function (button) {
+    button.addEventListener("click", function () {
+      var mode = button.getAttribute("data-location-mode") || "live";
+      switchLocationMode(mode);
+    });
+  });
 }
 
 if (navigator.geolocation) {
-  navigator.geolocation.getCurrentPosition(
-    function (position) {
-      userLat = position.coords.latitude;
-      userLng = position.coords.longitude;
-
-      map.setView([userLat, userLng], 14);
-      locationStatus.textContent =
-        "Live location detected. Showing the nearest charging stations within " +
-        stationRadiusKm +
-        " km.";
-
-      userMarker = L.marker([userLat, userLng])
-        .addTo(map)
-        .bindPopup("Your Location")
-        .openPopup();
-
-      loadStations(userLat, userLng);
-    },
-    function () {
-      locationStatus.textContent =
-        "Location permission blocked. Showing all charging stations without nearest ranking.";
-      loadStations();
-    }
-  );
+  startLiveLocationTracking();
 } else {
   locationStatus.textContent =
     "Geolocation is not supported in this browser. Showing all charging stations.";
@@ -138,7 +153,8 @@ function loadStations(currentLat, currentLng) {
     })
     .then(function (data) {
       if ((!data || !data.length) && typeof currentLat === "number" && typeof currentLng === "number") {
-        fetchBrowserFallbackStations(currentLat, currentLng);
+        showEmbeddedOpenChargeMap(currentLat, currentLng);
+        renderStations([], currentLat, currentLng);
         return;
       }
 
@@ -148,7 +164,9 @@ function loadStations(currentLat, currentLng) {
     .catch(function (error) {
       console.error(error);
       if (typeof currentLat === "number" && typeof currentLng === "number") {
-        fetchBrowserFallbackStations(currentLat, currentLng);
+        locationStatus.textContent = "Nearby stations could not be loaded from free live sources.";
+        showEmbeddedOpenChargeMap(currentLat, currentLng);
+        renderStations([], currentLat, currentLng);
         return;
       }
 
@@ -158,101 +176,126 @@ function loadStations(currentLat, currentLng) {
     });
 }
 
-function fetchBrowserFallbackStations(currentLat, currentLng) {
-  fetchBrowserFallbackStationsForRadius(currentLat, currentLng, [20, 50, 100], 0);
-}
+function useLocation(lat, lng, label) {
+  userLat = lat;
+  userLng = lng;
 
-function fetchBrowserFallbackStationsForRadius(currentLat, currentLng, radii, index) {
-  var currentRadius = radii[index];
-  var browserUrl =
-    "https://api.openchargemap.io/v3/poi/?output=json" +
-    "&countrycode=IN" +
-    "&latitude=" + encodeURIComponent(currentLat) +
-    "&longitude=" + encodeURIComponent(currentLng) +
-    "&distance=" + encodeURIComponent(currentRadius) +
-    "&distanceunit=KM" +
-    "&maxresults=20" +
-    "&compact=true&verbose=false" +
-    "&key=" + encodeURIComponent(openChargeMapApiKey);
+  if (map) {
+    map.setView([userLat, userLng], 13);
+  }
 
   locationStatus.textContent =
-    "Backend returned no live stations. Trying browser-side Open Charge Map fallback within " +
-    currentRadius +
-    " km.";
+    "Loading the " + maxNearestStations + " nearest charging stations for " + label + " within " + stationRadiusKm + " km.";
 
-  fetch(browserUrl)
-    .then(function (res) {
-      if (!res.ok) {
-        throw new Error("Browser fallback failed");
-      }
-      return res.json();
-    })
-    .then(function (items) {
-      hideEmbeddedOpenChargeMap();
+  if (map) {
+    if (userMarker) {
+      map.removeLayer(userMarker);
+    }
 
-      allStations = (items || []).map(function (item, index) {
-        var address = item.AddressInfo || {};
-        var connections = item.Connections || [];
-        var chargingTypes = connections
-          .map(function (connection) {
-            var connectionType = connection.ConnectionType || {};
-            return connectionType.Title || "";
-          })
-          .filter(Boolean);
+    userMarker = L.marker([userLat, userLng])
+      .addTo(map)
+      .bindPopup(label)
+      .openPopup();
+  }
 
-        return {
-          id: 5000000 + index + 1,
-          name: address.Title || "Charging Station " + (index + 1),
-          lat: address.Latitude,
-          lng: address.Longitude,
-          status: (item.StatusType && item.StatusType.Title) || "Available",
-          available_slots: connections.length || 1,
-          charging_power: 30,
-          waiting_time: 0,
-          price_per_unit: 18,
-          address: address.AddressLine1 || address.Town || "",
-          source: "browser-openchargemap",
-          charging_type: chargingTypes.slice(0, 3).join(", ") || "EV Charging",
-          connector_summary: (connections.length || 1) + " connector(s)",
-        };
-      }).filter(function (station) {
-        return typeof station.lat === "number" && typeof station.lng === "number";
-      });
+  loadStations(userLat, userLng);
+}
 
-      if (!allStations.length) {
-        if (index < radii.length - 1) {
-          fetchBrowserFallbackStationsForRadius(currentLat, currentLng, radii, index + 1);
-          return;
-        }
+function switchLocationMode(mode) {
+  selectedLocationMode = mode || "live";
+  syncLocationModeButtons();
 
-        locationStatus.textContent =
-          "No charging stations were found within " + currentRadius + " km of your location.";
-        showEmbeddedOpenChargeMap(currentLat, currentLng);
-        renderStations([], currentLat, currentLng);
-        return;
-      }
+  if (selectedLocationMode === "live") {
+    startLiveLocationTracking();
+    return;
+  }
 
-      locationStatus.textContent =
-        "Showing live nearby charging stations from browser fallback within " +
-        currentRadius +
-        " km.";
-      renderStations(allStations, currentLat, currentLng);
-    })
-    .catch(function () {
-      if (index < radii.length - 1) {
-        fetchBrowserFallbackStationsForRadius(currentLat, currentLng, radii, index + 1);
-        return;
-      }
+  if (liveLocationWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(liveLocationWatchId);
+    liveLocationWatchId = null;
+  }
 
-      locationStatus.textContent =
-        "No charging stations were found from backend or browser fallback. Showing Open Charge Map live view.";
-      showEmbeddedOpenChargeMap(currentLat, currentLng);
-      renderStations([], currentLat, currentLng);
-    });
+  var savedLocation = savedLocations[selectedLocationMode];
+  if (!savedLocation) {
+    return;
+  }
+
+  useLocation(savedLocation.lat, savedLocation.lng, savedLocation.label);
+}
+
+function handleUniversalSearch() {
+  var query = stationSearch ? stationSearch.value.trim() : "";
+  if (!query) {
+    if (selectedLocationMode !== "live" && navigator.geolocation) {
+      startLiveLocationTracking();
+      return;
+    }
+    renderStations(allStations, userLat, userLng);
+    return;
+  }
+
+  if (selectedLocationMode !== "live" && navigator.geolocation) {
+    startLiveLocationTracking();
+    return;
+  }
+
+  locationStatus.textContent =
+    "Showing nearest charging stations from your live location for \"" + query + "\".";
+  renderStations(allStations, userLat, userLng);
+}
+
+function syncLocationModeButtons() {
+  if (!locationModeButtons.length) {
+    return;
+  }
+
+  Array.prototype.forEach.call(locationModeButtons, function (button) {
+    var mode = button.getAttribute("data-location-mode") || "";
+    if (mode === selectedLocationMode) {
+      button.classList.add("active");
+    } else {
+      button.classList.remove("active");
+    }
+  });
+}
+
+function startLiveLocationTracking() {
+  if (!navigator.geolocation) {
+    locationStatus.textContent = "Geolocation is not supported in this browser.";
+    loadStations();
+    return;
+  }
+
+  locationStatus.textContent =
+    "Tracking your live location and loading the " + maxNearestStations + " nearest charging stations.";
+
+  if (liveLocationWatchId !== null) {
+    navigator.geolocation.clearWatch(liveLocationWatchId);
+    liveLocationWatchId = null;
+  }
+
+  liveLocationWatchId = navigator.geolocation.watchPosition(
+    function (position) {
+      selectedLocationMode = "live";
+      syncLocationModeButtons();
+      useLocation(position.coords.latitude, position.coords.longitude, "your live location");
+    },
+    function () {
+      locationStatus.textContent = "Location permission blocked. Allow location access to view nearby stations.";
+      loadStations();
+    },
+    {
+      enableHighAccuracy: true,
+      maximumAge: 10000,
+      timeout: 15000,
+    }
+  );
 }
 
 function renderStations(stations, currentLat, currentLng) {
-  stationsLayer.clearLayers();
+  if (stationsLayer) {
+    stationsLayer.clearLayers();
+  }
   nearestStationsContainer.innerHTML = "";
   stationIndex = {};
 
@@ -283,6 +326,8 @@ function renderStations(stations, currentLat, currentLng) {
       source: station.source || "db",
       charging_type: station.charging_type || "EV Charging",
       connector_summary: station.connector_summary || "Connector details unavailable",
+      verification_note: station.verification_note || "",
+      approximate: Boolean(station.approximate),
       distance: distance,
     };
   });
@@ -312,13 +357,24 @@ function renderStations(stations, currentLat, currentLng) {
     return matchesSearch;
   });
 
-  if (hasLocation && !visibleStations.length) {
+  var displayedStations = visibleStations;
+  if (hasLocation) {
+    displayedStations = visibleStations.slice(0, maxNearestStations);
+    locationStatus.textContent =
+      "Showing the " +
+      Math.min(displayedStations.length, maxNearestStations) +
+      " nearest charging stations within " +
+      stationRadiusKm +
+      " km.";
+  }
+
+  if (hasLocation && !displayedStations.length) {
     locationStatus.textContent = "No charging stations matched your search.";
   }
 
-  nearestStation = visibleStations.length ? visibleStations[0] : null;
+  nearestStation = displayedStations.length ? displayedStations[0] : null;
 
-  visibleStations.forEach(function (station, index) {
+  displayedStations.forEach(function (station, index) {
     stationIndex[String(station.id)] = station;
 
     var distanceText = station.distance !== null
@@ -342,6 +398,8 @@ function renderStations(stations, currentLat, currentLng) {
       "<br>Charging Type: " + station.charging_type +
       "<br>Connectors: " + station.connector_summary +
       "<br>Source: " + station.source +
+      (station.approximate ? "<br>Location: Approximate" : "") +
+      (station.verification_note ? "<br>Note: " + station.verification_note : "") +
       (station.address ? "<br>" + station.address : "") +
       distanceText +
       rankText +
@@ -349,10 +407,12 @@ function renderStations(stations, currentLat, currentLng) {
       "<button class='popup-btn' onclick='openGoogleMapsForStation(" + station.id + ")'>Open In Google Maps</button>" +
       "<button class='popup-btn' onclick='openStationDetails(" + station.id + ")'>Details</button>";
 
-    L.marker([station.lat, station.lng]).addTo(stationsLayer).bindPopup(popupHtml);
+    if (stationsLayer) {
+      L.marker([station.lat, station.lng]).addTo(stationsLayer).bindPopup(popupHtml);
+    }
   });
 
-  renderNearestStations((hasLocation ? rankedStations : visibleStations).filter(function (station) {
+  renderNearestStations((hasLocation ? displayedStations : visibleStations).filter(function (station) {
     if (!searchValue) {
       return true;
     }
@@ -381,21 +441,35 @@ function showEmbeddedOpenChargeMap(currentLat, currentLng) {
   if (typeof currentLat !== "number" || typeof currentLng !== "number") {
     return;
   }
-
-  var src =
-    "https://map.openchargemap.io/?latitude=" +
-    encodeURIComponent(currentLat) +
-    "&longitude=" +
-    encodeURIComponent(currentLng) +
-    "&zoom=11";
-
-  openChargeMapFrame.src = src;
-  openChargeMapFrame.classList.add("visible");
-  locationStatus.textContent += " Showing Open Charge Map live fallback.";
+  hideEmbeddedOpenChargeMap();
+  showMapNotice("Live embedded map may be blocked in some browsers. Use the Live Chargers button to open it in a new tab.");
+  locationStatus.textContent += " Use Live Chargers to open the live fallback map.";
 }
 
 function hideEmbeddedOpenChargeMap() {
-  openChargeMapFrame.classList.remove("visible");
+  if (openChargeMapFrame) {
+    openChargeMapFrame.classList.remove("visible");
+    openChargeMapFrame.src = "about:blank";
+  }
+  hideMapNotice();
+}
+
+function showMapNotice(message) {
+  if (!mapNotice) {
+    return;
+  }
+
+  mapNotice.textContent = message;
+  mapNotice.classList.add("visible");
+}
+
+function hideMapNotice() {
+  if (!mapNotice) {
+    return;
+  }
+
+  mapNotice.textContent = "";
+  mapNotice.classList.remove("visible");
 }
 
 function renderNearestStations(stations) {
@@ -420,6 +494,7 @@ function renderNearestStations(stations) {
         "<p class='station-meta'>" + distanceLabel + "</p>" +
         "<p class='station-meta'>" + station.charging_type + "</p>" +
         "<p class='station-meta'>Power: " + station.charging_power + "</p>" +
+        (station.approximate ? "<p class='station-meta'>Approximate location</p>" : "") +
         "<p class='station-meta'>" + (station.address || rankLabels[index] || "Nearby Station") + "</p>" +
         "</div>" +
         "<div class='station-distance'>" + (rankLabels[index] || "Nearby") + "</div>" +
@@ -436,6 +511,11 @@ function renderNearestStations(stations) {
 function navigateToStation(stationLat, stationLng) {
   if (userLat === null || userLng === null) {
     alert("Allow location access to draw the route.");
+    return;
+  }
+
+  if (!map || typeof L.Routing === "undefined") {
+    openGoogleMapsRoute({ lat: stationLat, lng: stationLng });
     return;
   }
 

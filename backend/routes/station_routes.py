@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -9,6 +10,7 @@ from database.db_connection import get_db
 station_bp = Blueprint("stations", __name__)
 LIVE_STATION_ID_OFFSET = 1000000
 OVERPASS_STATION_ID_OFFSET = 2000000
+LOCAL_DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "verified_stations.json"
 
 
 def build_station_payload(row):
@@ -67,7 +69,7 @@ def build_live_station_payload(item, index):
     return {
         "id": LIVE_STATION_ID_OFFSET + int(item.get("ID", index + 1)),
         "remote_id": item.get("ID"),
-        "source": "live",
+        "source": "openchargemap",
         "name": title,
         "lat": address.get("Latitude"),
         "lng": address.get("Longitude"),
@@ -230,6 +232,41 @@ def deduplicate_stations(stations):
     return deduped
 
 
+def calculate_distance_km(lat1, lng1, lat2, lng2):
+    from math import atan2, cos, radians, sin, sqrt
+
+    earth_radius_km = 6371
+    dlat = radians(lat2 - lat1)
+    dlng = radians(lng2 - lng1)
+    a = (
+        sin(dlat / 2) * sin(dlat / 2)
+        + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) * sin(dlng / 2)
+    )
+    c = 2 * atan2(sqrt(a), sqrt(1 - a))
+    return earth_radius_km * c
+
+
+def fetch_local_verified_stations(latitude, longitude, distance_km):
+    if not LOCAL_DATA_FILE.exists():
+        return [], ["local-missing"], distance_km
+
+    with LOCAL_DATA_FILE.open("r", encoding="utf-8") as file:
+        items = json.load(file)
+
+    stations = []
+    for item in items:
+        lat = item.get("lat")
+        lng = item.get("lng")
+        if lat is None or lng is None:
+            continue
+
+        distance = calculate_distance_km(latitude, longitude, lat, lng)
+        if distance <= distance_km:
+            stations.append(item)
+
+    return stations, [f"local:{len(stations)}@{int(distance_km)}km"], distance_km
+
+
 def fetch_openchargemap_live_stations(latitude, longitude, distance_km):
     search_radii = []
     for radius in [distance_km, max(distance_km * 2, 100), max(distance_km * 4, 200)]:
@@ -270,6 +307,25 @@ def fetch_overpass_live_stations(latitude, longitude, distance_km):
     return [], latest_notes, distance_km
 
 
+def fetch_auto_live_stations(latitude, longitude, distance_km):
+    source_notes = []
+    combined = []
+    actual_radius = distance_km
+
+    local_stations, local_notes, _ = fetch_local_verified_stations(latitude, longitude, max(distance_km, 35))
+    source_notes.extend(local_notes)
+    combined.extend(local_stations)
+
+    for fetcher in [fetch_overpass_live_stations, fetch_openchargemap_live_stations]:
+        stations, notes, radius_used = fetcher(latitude, longitude, distance_km)
+        source_notes.extend(notes)
+        actual_radius = max(actual_radius, radius_used)
+        if stations:
+            combined.extend(stations)
+
+    return deduplicate_stations(combined), source_notes, actual_radius
+
+
 @station_bp.route("/stations")
 def get_stations():
     latitude = request.args.get("lat", type=float)
@@ -281,12 +337,10 @@ def get_stations():
     if latitude is not None and longitude is not None:
         selected_source = (requested_source or "auto").strip().lower()
         strategies = {
+            "local": [("local", fetch_local_verified_stations)],
             "overpass": [("overpass", fetch_overpass_live_stations)],
             "openchargemap": [("openchargemap", fetch_openchargemap_live_stations)],
-            "auto": [
-                ("overpass", fetch_overpass_live_stations),
-                ("openchargemap", fetch_openchargemap_live_stations),
-            ],
+            "auto": [("auto", fetch_auto_live_stations)],
         }
         selected_strategies = strategies.get(selected_source, strategies["auto"])
 

@@ -67,6 +67,28 @@
       display: block;
     }
 
+    .map-notice {
+      position: absolute;
+      left: 50%;
+      bottom: 82px;
+      transform: translateX(-50%);
+      z-index: 1000;
+      max-width: min(520px, calc(100% - 32px));
+      padding: 10px 14px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.96);
+      color: #3b4e62;
+      font-size: 13px;
+      line-height: 1.4;
+      text-align: center;
+      box-shadow: 0 10px 24px rgba(32, 47, 67, 0.18);
+      display: none;
+    }
+
+    .map-notice.visible {
+      display: block;
+    }
+
     .nearby-panel {
       position: absolute;
       top: 70px;
@@ -102,6 +124,30 @@
       font-size: 14px;
       color: #29435c;
       background: #fff;
+    }
+
+    .location-switcher {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 0 12px;
+    }
+
+    .location-chip {
+      border: 1px solid #d8e0e8;
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: #fff;
+      color: #29435c;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .location-chip.active {
+      background: #2f7bd7;
+      border-color: #2f7bd7;
+      color: #fff;
     }
 
     .station-list {
@@ -291,11 +337,18 @@
     <section class="nearby-panel">
       <h2>Nearby Stations</h2>
       <p id="locationStatus" class="status-text">Detecting your live location and loading nearby stations.</p>
-      <input id="stationSearch" class="search-box" type="text" placeholder="Search station, address, charging type">
+      <div class="location-switcher">
+        <button class="location-chip active" type="button" data-location-mode="live">My Location</button>
+        <button class="location-chip" type="button" data-location-mode="ichalkaranji">Ichalkaranji</button>
+        <button class="location-chip" type="button" data-location-mode="hupari">Hupari</button>
+        <button class="location-chip" type="button" data-location-mode="kolhapur">Kolhapur</button>
+      </div>
+      <input id="stationSearch" class="search-box" type="text" placeholder="Search place or station, e.g. Hupari, Kolhapur, Ather, NH48">
       <div id="nearestStations" class="station-list"></div>
     </section>
 
     <div id="map"></div>
+    <div id="mapNotice" class="map-notice"></div>
     <iframe
       id="openChargeMapFrame"
       class="external-map"
