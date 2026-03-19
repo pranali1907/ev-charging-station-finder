@@ -250,8 +250,7 @@ def fetch_local_verified_stations(latitude, longitude, distance_km):
     if not LOCAL_DATA_FILE.exists():
         return [], ["local-missing"], distance_km
 
-    with LOCAL_DATA_FILE.open("r", encoding="utf-8") as file:
-        items = json.load(file)
+    items = load_local_verified_stations()
 
     stations = []
     for item in items:
@@ -265,6 +264,26 @@ def fetch_local_verified_stations(latitude, longitude, distance_km):
             stations.append(item)
 
     return stations, [f"local:{len(stations)}@{int(distance_km)}km"], distance_km
+
+
+def load_local_verified_stations():
+    if not LOCAL_DATA_FILE.exists():
+        return []
+
+    with LOCAL_DATA_FILE.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def fetch_default_stations():
+    stations = []
+
+    db = get_db()
+    rows = db.execute("SELECT * FROM stations").fetchall()
+    db.close()
+    stations.extend(build_station_payload(row) for row in rows)
+
+    stations.extend(load_local_verified_stations())
+    return deduplicate_stations(stations)
 
 
 def fetch_openchargemap_live_stations(latitude, longitude, distance_km):
@@ -356,6 +375,16 @@ def get_stations():
                 response.headers["X-Station-Requested-Source"] = selected_source
                 return response
 
+    default_stations = fetch_default_stations()
+    if default_stations:
+        response = jsonify(default_stations)
+        response.headers["X-Station-Source"] = "default-local"
+        response.headers["X-Station-Count"] = str(len(default_stations))
+        response.headers["X-Station-Requested-Source"] = requested_source
+        if source_notes:
+            response.headers["X-Station-Fallback"] = ", ".join(source_notes)
+        return response
+
     response = jsonify([])
     response.headers["X-Station-Source"] = "live-empty"
     response.headers["X-Station-Count"] = "0"
@@ -369,6 +398,10 @@ def get_stations():
 def get_station(station_id):
     if station_id >= LIVE_STATION_ID_OFFSET:
         return jsonify({"message": "Live station details are available from map selection only"}), 404
+
+    for station in load_local_verified_stations():
+        if int(station.get("id", -1)) == station_id:
+            return jsonify(station)
 
     db = get_db()
     station = db.execute("SELECT * FROM stations WHERE id=?", (station_id,)).fetchone()

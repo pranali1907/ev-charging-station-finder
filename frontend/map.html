@@ -126,6 +126,16 @@
       background: #fff;
     }
 
+    .field-label {
+      display: block;
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #4a5f74;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
     .location-switcher {
       display: flex;
       gap: 8px;
@@ -148,6 +158,17 @@
       background: #2f7bd7;
       border-color: #2f7bd7;
       color: #fff;
+    }
+
+    .source-select {
+      width: 100%;
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border: 1px solid #d8e0e8;
+      border-radius: 4px;
+      font-size: 14px;
+      color: #29435c;
+      background: #fff;
     }
 
     .station-list {
@@ -337,13 +358,22 @@
     <section class="nearby-panel">
       <h2>Nearby Stations</h2>
       <p id="locationStatus" class="status-text">Detecting your live location and loading nearby stations.</p>
-      <div class="location-switcher">
-        <button class="location-chip active" type="button" data-location-mode="live">My Location</button>
-        <button class="location-chip" type="button" data-location-mode="ichalkaranji">Ichalkaranji</button>
-        <button class="location-chip" type="button" data-location-mode="hupari">Hupari</button>
-        <button class="location-chip" type="button" data-location-mode="kolhapur">Kolhapur</button>
-      </div>
-      <input id="stationSearch" class="search-box" type="text" placeholder="Search place or station, e.g. Hupari, Kolhapur, Ather, NH48">
+      <span class="field-label">Source</span>
+      <input id="sourceLocation" class="source-select" list="sourceLocationOptions" type="text" placeholder="Search source location" value="My Live Location">
+      <datalist id="sourceLocationOptions">
+        <option value="My Live Location"></option>
+        <option value="Ichalkaranji"></option>
+        <option value="Hupari"></option>
+        <option value="Kolhapur"></option>
+        <option value="Pune"></option>
+        <option value="Mumbai"></option>
+        <option value="Goa"></option>
+        <option value="Nagpur"></option>
+        <option value="Nashik"></option>
+        <option value="Aurangabad"></option>
+      </datalist>
+      <span class="field-label">Destination</span>
+      <input id="stationSearch" class="search-box" type="text" placeholder="Search destination station or road, e.g. Hupari, Kolhapur, Ather, NH48">
       <div id="nearestStations" class="station-list"></div>
     </section>
 
